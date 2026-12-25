@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>獎金計算與簽核管理系統</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --primary: #1e3a8a;
+    --primary-light: #3b82f6;
+    --secondary: #0d9488;
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --text: #1e293b;
+    --border: #cbd5e1;
+    --danger: #ef4444;
+    --success: #10b981;
+    --warning: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 16px; }
+  header { background: var(--primary); color: white; padding: 16px 24px; border-radius: 8px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+  h1 { font-size: 20px; font-weight: 700; }
+  .header-actions { display: flex; gap: 8px; align-items: center; }
+  .btn { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-primary { background: var(--primary-light); color: white; }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-success { background: var(--secondary); color: white; }
+  .btn-success:hover { background: #0f766e; }
+  .btn-outline { background: white; color: var(--text); border: 1px solid var(--border); }
+  .btn-outline:hover { background: #f1f5f9; }
+  .btn-danger { background: var(--danger); color: white; }
+  .nav-tabs { display: flex; gap: 6px; margin-bottom: 16px; border-bottom: 2px solid var(--border); padding-bottom: 4px; overflow-x: auto; }
+  .tab-btn { padding: 10px 18px; border: none; background: transparent; font-size: 14px; font-weight: 600; color: #64748b; cursor: pointer; border-radius: 6px 6px 0 0; }
+  .tab-btn.active { color: var(--primary); background: white; border-bottom: 3px solid var(--primary); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  .card { background: var(--card); border-radius: 8px; padding: 16px; margin-bottom: 16px; border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .card-title { font-size: 16px; font-weight: 700; color: var(--primary); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+  .table-responsive { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: right; }
+  th { background: #f1f5f9; color: #334155; font-weight: 600; text-align: center; }
+  th.text-left, td.text-left { text-align: left; }
+  th.text-center, td.text-center { text-align: center; }
+  tr:hover { background: #f8fafc; }
+  .total-row { background: #e2e8f0; font-weight: 700; }
+  .highlight-row { background: #fef3c7; }
+  input[type="number"], input[type="text"], select { width: 100%; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; text-align: right; }
+  input.text-left { text-align: left; }
+  .form-group { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .alert-box { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; }
+  .alert-danger { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
+  .alert-success { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>企業獎金計算與簽核管理系統</h1>
+    <div style="font-size: 12px; opacity: 0.9; margin-top: 4px;">業務一部 / 業務二部 (業二國內、長安門市、外貿.外關) / 財務部 / 後勤分攤</div>
+  </div>
+  <div class="header-actions">
+    <div class="form-group" style="margin-bottom:0;">
+      <label style="font-size:12px; color:white;">結算年月：</label>
+      <input type="text" id="calcPeriod" value="115年10月" style="width:90px; text-align:center; background:white; color:#1e293b; font-weight:600;">
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label style="font-size:12px; color:white;">製表人：</label>
+      <input type="text" id="creatorName" value="徐志偉" style="width:80px; text-align:center; background:white; color:#1e293b; font-weight:600;">
+    </div>
+    <button class="btn btn-outline" onclick="backupData()">💾 備份資料</button>
+    <button class="btn btn-outline" onclick="document.getElementById('restoreInput').click()">📂 還原備份</button>
+    <input type="file" id="restoreInput" style="display:none;" onchange="restoreData(event)" accept=".json">
+    <button class="btn btn-success" onclick="exportAllSignExcel()">📑 一鍵匯出全體簽核Excel</button>
+  </div>
+</header>
+
+<div class="nav-tabs">
+  <button class="tab-btn active" onclick="switchTab('tab1')">業務一部</button>
+  <button class="tab-btn" onclick="switchTab('tab2_1')">業務二部 (業二國內)</button>
+  <button class="tab-btn" onclick="switchTab('tab2_2')">業務二部 (長安門市)</button>
+  <button class="tab-btn" onclick="switchTab('tab2_3')">業務二部 (外貿.外關)</button>
+  <button class="tab-btn" onclick="switchTab('tab3')">財務部</button>
+  <button class="tab-btn" onclick="switchTab('tab4')">後勤分攤 (司機載重/倉庫/行銷)</button>
+  <button class="tab-btn" onclick="switchTab('tab_config')">⚙️ 參數維護與人員設定</button>
+</div>
+
+<!-- TAB 1: 業務一部 -->
+<div id="tab1" class="tab-content active">
+  <div class="card">
+    <div class="card-title">
+      <span>業務一部 業務員業績調配與加減防呆（A+100, B-50, C-50 須平衡為 0）</span>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-outline" onclick="addDept1Row()">+ 新增業務區域/業務員</button>
+        <button class="btn btn-primary" onclick="calcDept1()">🔄 重新計算獎金</button>
+        <button class="btn btn-success" onclick="exportDept1Excel()">📥 匯出業務一部簽核版</button>
+      </div>
+    </div>
+
+    <!-- 防呆提示區 -->
+    <div id="dept1Alert" class="alert-box alert-success">
+      <span>✅ <b>業績加減平衡檢查：</b>加減業績總額: <span id="sumAdjSales">0</span> 元 | 加減毛利總額: <span id="sumAdjProfit">0</span> 元（目前完全平衡）</span>
+    </div>
+
+    <div class="table-responsive">
+      <table id="dept1Table">
+        <thead>
+          <tr>
+            <th class="text-left">業務員</th>
+            <th>產品區域</th>
+            <th>產品性質</th>
+            <th>ERP銷貨額</th>
+            <th style="background:#fef3c7;">加減:業績(防呆)</th>
+            <th>業績額(計)</th>
+            <th>折讓-一般</th>
+            <th>折讓-現扣</th>
+            <th>業績淨額</th>
+            <th>業績目標</th>
+            <th>業績達成率</th>
+            <th>毛利率%</th>
+            <th>ERP毛利額</th>
+            <th style="background:#fef3c7;">加減:毛利(防呆)</th>
+            <th>毛利額(計)</th>
+            <th>毛利目標</th>
+            <th>毛利達成率</th>
+            <th>收款率%</th>
+            <th>應收家數</th>
+            <th>新客家/毛利</th>
+            <th>加強/融冰額</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="dept1Body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">業務一部 獎金試算結果明細</div>
+    <div class="table-responsive">
+      <table id="dept1ResultTable">
+        <thead>
+          <tr>
+            <th class="text-left">業務員</th>
+            <th>產品區域</th>
+            <th>目標獎金</th>
+            <th>利潤獎金</th>
+            <th>激勵獎金</th>
+            <th>特殊毛利獎金</th>
+            <th>新客戶獎金</th>
+            <th>加強/融冰獎金</th>
+            <th>收款獎金</th>
+            <th>業績獎金總額</th>
+            <th>業務員實領(85%)</th>
+            <th>業助提撥(15%)</th>
+            <th>主管獎金提撥(10%)</th>
+          </tr>
+        </thead>
+        <tbody id="dept1ResultBody"></tbody>
+        <tfoot id="dept1ResultFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">業務一部 獎金分配清單（含主管、業務、業助、後勤）</div>
+    <div class="grid-3">
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">👤 業務人員實領分配</h4>
+        <table id="dept1SalesAllocTable">
+          <thead><tr><th class="text-left">人員姓名</th><th>實領金額</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">👩‍💼 業助人員分配 (15% 提撥)</h4>
+        <table id="dept1AssistAllocTable">
+          <thead><tr><th class="text-left">業助姓名</th><th>分配金額</th></tr></thead>
+          <tbody>
+            <tr><td class="text-left"><input type="text" value="黃姿華" class="text-left"></td><td><input type="number" id="assist1_1" value="3849.45"></td></tr>
+            <tr><td class="text-left"><input type="text" value="藍玉如" class="text-left"></td><td><input type="number" id="assist1_2" value="3849"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">🚚 後勤分攤 (行銷/司機/倉庫)</h4>
+        <table id="dept1LogisticsAllocTable">
+          <thead><tr><th class="text-left">項目/人員</th><th>分攤金額</th></tr></thead>
+          <tbody>
+            <tr><td class="text-left">行銷&採購 (王亞俐)</td><td id="dept1MktVal">4,500</td></tr>
+            <tr><td class="text-left">司機載重分攤 (林柏辰/林復興)</td><td id="dept1DriverVal">5,579</td></tr>
+            <tr><td class="text-left">倉庫獎金分攤</td><td id="dept1WhVal">0</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2_1: 業務二部 (業二國內) -->
+<div id="tab2_1" class="tab-content">
+  <div class="card">
+    <div class="card-title">
+      <span>業務二部 (業二國內) 業績獎金核算</span>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" onclick="calcDept2_1()">🔄 重新計算獎金</button>
+        <button class="btn btn-success" onclick="exportDept2_1Excel()">📥 匯出業二(國內)簽核版</button>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">📊 基礎業績與達成率</h4>
+        <table>
+          <tr><th class="text-left">業務員姓名</th><td><input type="text" id="d21_name" value="蔡庭" class="text-left"></td></tr>
+          <tr><th class="text-left">業績額</th><td><input type="number" id="d21_sales" value="1724024" oninput="calcDept2_1()"></td></tr>
+          <tr><th class="text-left">銷貨折讓 (一般/現扣)</th><td><input type="number" id="d21_discount" value="1138" oninput="calcDept2_1()"></td></tr>
+          <tr><th class="text-left">業績淨額</th><td id="d21_netSales">1,722,886</td></tr>
+          <tr><th class="text-left">業績目標額</th><td><input type="number" id="d21_targetSales" value="1200000" oninput="calcDept2_1()"></td></tr>
+          <tr><th class="text-left">業績達成率</th><td id="d21_salesRate" style="font-weight:700;">143.57%</td></tr>
+          <tr><th class="text-left">毛利額</th><td><input type="number" id="d21_profit" value="647008" oninput="calcDept2_1()"></td></tr>
+          <tr><th class="text-left">毛利目標額</th><td><input type="number" id="d21_targetProfit" value="360000" oninput="calcDept2_1()"></td></tr>
+          <tr><th class="text-left">毛利達成率</th><td id="d21_profitRate" style="font-weight:700;">179.72%</td></tr>
+          <tr><th class="text-left">收款率 (%)</th><td><input type="number" id="d21_recRate" value="92.85" step="0.01" oninput="calcDept2_1()"></td></tr>
+          <tr><th class="text-left">應收家數 (戶)</th><td><input type="number" id="d21_recClients" value="101" oninput="calcDept2_1()"></td></tr>
+          <tr><th class="text-left">新客戶家數 / 毛利額</th><td><input type="number" id="d21_newCustCnt" value="5" style="width:45%; display:inline;" oninput="calcDept2_1()"> / <input type="number" id="d21_newCustProfit" value="41933" style="width:45%; display:inline;" oninput="calcDept2_1()"></td></tr>
+        </table>
+      </div>
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">💰 各項獎金明細與主管損益提撥</h4>
+        <table>
+          <tr><th class="text-left">目標獎金</th><td id="d21_bTarget">7,000</td></tr>
+          <tr><th class="text-left">利潤獎金 (毛利×40%×2%×權重)</th><td id="d21_bProfit">5,176</td></tr>
+          <tr><th class="text-left">激勵獎金 (雙達成率≧105%)</th><td id="d21_bIncentive">4,000</td></tr>
+          <tr><th class="text-left">特殊毛利獎金 (業績≧70%, 毛利≧105%)</th><td id="d21_bSpProfit">9,000</td></tr>
+          <tr><th class="text-left">新客戶成交獎金 (每家$200)</th><td id="d21_bNewCust">1,000</td></tr>
+          <tr><th class="text-left">新客戶成交毛利獎金 (5%)</th><td id="d21_bNewCustP">2,097</td></tr>
+          <tr><th class="text-left">收款獎金</th><td id="d21_bRec">2,000</td></tr>
+          <tr><th class="text-left">應收家數獎金 (≧60家$1000, ≧70家$2000, &lt;50家扣$1000)</th><td id="d21_bClients">2,000</td></tr>
+          <tr class="highlight-row"><th class="text-left">業務員業績獎金小計</th><td id="d21_totalSalesBonus" style="font-weight:700;">32,273</td></tr>
+          <tr><th class="text-left">當月稅前盈餘</th><td><input type="number" id="d21_curSurplus" value="46594" oninput="calcDept2_1()"></td></tr>
+          <tr><th class="text-left">當年度累積前期虧損</th><td><input type="number" id="d21_preLoss" value="0" oninput="calcDept2_1()"></td></tr>
+          <tr><th class="text-left">本期可計獎金盈餘</th><td id="d21_availSurplus">46,594</td></tr>
+          <tr><th class="text-left">主管獎金 (可計盈餘 2%)</th><td id="d21_mgrBonus" style="color:var(--primary); font-weight:700;">932</td></tr>
+        </table>
+      </div>
+    </div>
+    
+    <div style="margin-top:16px;">
+      <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">👥 業務二部(業二國內) 實領分配清單</h4>
+      <table>
+        <thead>
+          <tr><th class="text-left">人員姓名 / 職稱</th><th>業績獎金</th><th>新客戶獎金</th><th>合計發放</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="text-left">蔡庭 (業務員 90%+50%新客)</td><td id="d21_p1_sales">26,258</td><td id="d21_p1_new">1,548</td><td id="d21_p1_tot" style="font-weight:700;">27,806</td></tr>
+          <tr><td class="text-left">游詩琳 (業助 10%+50%新客)</td><td id="d21_p2_sales">2,918</td><td id="d21_p2_new">1,549</td><td id="d21_p2_tot" style="font-weight:700;">4,467</td></tr>
+          <tr><td class="text-left">主管盈餘獎金 (2%)</td><td id="d21_p3_sales">932</td><td>0</td><td id="d21_p3_tot" style="font-weight:700;">932</td></tr>
+          <tr><td class="text-left">倉庫人員 (業績達標)</td><td id="d21_p4_sales">1,700</td><td>0</td><td id="d21_p4_tot">1,700</td></tr>
+          <tr><td class="text-left">司機載重分攤 (林柏辰/林復興)</td><td id="d21_p5_sales">1,621</td><td>0</td><td id="d21_p5_tot">1,621</td></tr>
+        </tbody>
+        <tfoot>
+          <tr class="total-row"><td class="text-left">總計發放額</td><td colspan="2"></td><td id="d21_allTotal">36,526</td></tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2_2: 業務二部 (長安門市) -->
+<div id="tab2_2" class="tab-content">
+  <div class="card">
+    <div class="card-title">
+      <span>業務二部 (長安門市) 業績獎金核算</span>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" onclick="calcDept2_2()">🔄 重新計算獎金</button>
+        <button class="btn btn-success" onclick="exportDept2_2Excel()">📥 匯出長安門市簽核版</button>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">🏪 門市營業收入與毛利</h4>
+        <table>
+          <tr><th class="text-left">門市現銷</th><td><input type="number" id="d22_cashSales" value="99190" oninput="calcDept2_2()"></td></tr>
+          <tr><th class="text-left">門市應收</th><td><input type="number" id="d22_arSales" value="173707" oninput="calcDept2_2()"></td></tr>
+          <tr><th class="text-left">學費收入 (邱春華等)</th><td><input type="number" id="d22_tuition" value="6858" oninput="calcDept2_2()"></td></tr>
+          <tr><th class="text-left">其他收入 / 銷貨折讓</th><td><input type="number" id="d22_otherInc" value="0" style="width:45%; display:inline;" oninput="calcDept2_2()"> / <input type="number" id="d22_discount" value="0" style="width:45%; display:inline;" oninput="calcDept2_2()"></td></tr>
+          <tr class="highlight-row"><th class="text-left">業績總額</th><td id="d22_totSales" style="font-weight:700;">279,755</td></tr>
+          <tr><th class="text-left">業績目標額 (基準 $320,000)</th><td><input type="number" id="d22_targetSales" value="320000" oninput="calcDept2_2()"></td></tr>
+          <tr><th class="text-left">業績達成率</th><td id="d22_salesRate" style="font-weight:700;">87.42%</td></tr>
+          <tr><th class="text-left">毛利額</th><td><input type="number" id="d22_profit" value="189329" oninput="calcDept2_2()"></td></tr>
+          <tr><th class="text-left">毛利標準額 (基準 $160,000)</th><td><input type="number" id="d22_targetProfit" value="160000" oninput="calcDept2_2()"></td></tr>
+          <tr><th class="text-left">毛利達成率</th><td id="d22_profitRate" style="font-weight:700;">118.33%</td></tr>
+        </table>
+      </div>
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">💰 門市獎金與主管損益提撥</h4>
+        <table>
+          <tr><th class="text-left">目標獎金 (雙達標取低: 80%發$1600, 100%發$2000)</th><td id="d22_bTarget">1,600</td></tr>
+          <tr><th class="text-left">激勵獎金 (雙達成率≧105%, 每5%加$400)</th><td id="d22_bIncentive">0</td></tr>
+          <tr><th class="text-left">特殊毛利獎金 (業績≧80%, 毛利達120%/150%/200%)</th><td id="d22_bSpProfit">0</td></tr>
+          <tr class="highlight-row"><th class="text-left">門市業績獎金小計</th><td id="d22_salesBonus" style="font-weight:700;">1,600</td></tr>
+          <tr><th class="text-left">門市當月稅前淨利 (繼續營業單位淨利)</th><td><input type="number" id="d22_curSurplus" value="34817" oninput="calcDept2_2()"></td></tr>
+          <tr><th class="text-left">當年度前期累計虧損 (待扣抵)</th><td><input type="number" id="d22_preLoss" value="-17058" oninput="calcDept2_2()"></td></tr>
+          <tr><th class="text-left">本期可計獎金盈餘 (彌補前期後)</th><td id="d22_availSurplus">17,759</td></tr>
+          <tr><th class="text-left">主管獎金 (可計盈餘 2%)</th><td id="d22_mgrBonus" style="color:var(--primary); font-weight:700;">355</td></tr>
+          <tr class="total-row"><th class="text-left">長安門市 獎金總額</th><td id="d22_totBonus">1,955</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2_3: 業務二部 (外貿.外關) -->
+<div id="tab2_3" class="tab-content">
+  <div class="card">
+    <div class="card-title">
+      <span>業務二部 (外貿.外關) 損益獎金核算</span>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" onclick="calcDept2_3()">🔄 重新計算獎金</button>
+        <button class="btn btn-success" onclick="exportDept2_3Excel()">📥 匯出外貿簽核版</button>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">🌐 外貿/關係人/加工廠 三部門損益匯總</h4>
+        <table>
+          <tr><th class="text-left">外貿部 當月損益</th><td><input type="number" id="d23_trade" value="-21447" oninput="calcDept2_3()"></td></tr>
+          <tr><th class="text-left">外貿關係人 當月損益</th><td><input type="number" id="d23_rel" value="126359" oninput="calcDept2_3()"></td></tr>
+          <tr><th class="text-left">加工廠 當月損益</th><td><input type="number" id="d23_plant" value="-21142" oninput="calcDept2_3()"></td></tr>
+          <tr class="highlight-row"><th class="text-left">三部門合計損益</th><td id="d23_sumCur">83,770</td></tr>
+          <tr><th class="text-left">當年度累積前期虧損 (扣抵)</th><td><input type="number" id="d23_preLoss" value="-4464" oninput="calcDept2_3()"></td></tr>
+          <tr class="total-row"><th class="text-left">可計獎金淨利</th><td id="d23_availNet">79,306</td></tr>
+          <tr><th class="text-left">提撥比率 (≦30萬:4%, 30~50萬:4.5%, 50~80萬:5%, &gt;80萬:5.5%)</th><td id="d23_rateStr">4.0%</td></tr>
+          <tr class="highlight-row"><th class="text-left">實發獎金總額</th><td id="d23_totBonus" style="font-weight:700; color:var(--primary);">3,172</td></tr>
+        </table>
+      </div>
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">👥 外貿部 人員獎金名冊分配</h4>
+        <table id="dept23AllocTable">
+          <thead>
+            <tr><th class="text-left">人員姓名</th><th>分配金額</th><th>備註</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="text-left"><input type="text" value="主管分配" class="text-left"></td><td><input type="number" class="d23-alloc" value="1000" oninput="calcDept2_3()"></td><td class="text-center">主管</td></tr>
+            <tr><td class="text-left"><input type="text" value="同仁分配" class="text-left"></td><td><input type="number" class="d23-alloc" value="2172" oninput="calcDept2_3()"></td><td class="text-center">同仁</td></tr>
+          </tbody>
+          <tfoot>
+            <tr class="total-row"><td class="text-left">合計分配 / 結轉公積金</td><td id="d23_allocSum">3,172</td><td id="d23_reserve" class="text-center">餘額 $0</td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 3: 財務部 -->
+<div id="tab3" class="tab-content">
+  <div class="card">
+    <div class="card-title">
+      <span>財務部 全公司可計淨利 1% 提撥與會計分錄傳票</span>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" onclick="calcDept3()">🔄 重新計算獎金</button>
+        <button class="btn btn-success" onclick="exportDept3Excel()">📥 匯出財務部簽核版</button>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">🏢 全公司 6 大部門損益與跨月待抵沖銷</h4>
+        <table id="finDeptTable">
+          <thead>
+            <tr><th class="text-left">部門名稱</th><th>當月損益</th><th>上月待抵虧損</th><th>本期可計損益</th><th>分攤薪資支出傳票</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="text-left">長安門市</td><td><input type="number" class="fin-p" value="34817" oninput="calcDept3()"></td><td><input type="number" class="fin-l" value="-17058" oninput="calcDept3()"></td><td class="fin-avail">17,759</td><td class="fin-v">$280</td></tr>
+            <tr><td class="text-left">業二部(國內)</td><td><input type="number" class="fin-p" value="46594" oninput="calcDept3()"></td><td><input type="number" class="fin-l" value="0" oninput="calcDept3()"></td><td class="fin-avail">46,594</td><td class="fin-v">$734</td></tr>
+            <tr><td class="text-left">加工廠</td><td><input type="number" class="fin-p" value="-21142" oninput="calcDept3()"></td><td><input type="number" class="fin-l" value="0" oninput="calcDept3()"></td><td class="fin-avail">0 (虧損待抵)</td><td class="fin-v">$0</td></tr>
+            <tr><td class="text-left">外貿部</td><td><input type="number" class="fin-p" value="-21447" oninput="calcDept3()"></td><td><input type="number" class="fin-l" value="0" oninput="calcDept3()"></td><td class="fin-avail">0 (虧損待抵)</td><td class="fin-v">$0</td></tr>
+            <tr><td class="text-left">外貿關係人</td><td><input type="number" class="fin-p" value="126359" oninput="calcDept3()"></td><td><input type="number" class="fin-l" value="-4464" oninput="calcDept3()"></td><td class="fin-avail">121,895</td><td class="fin-v">$1,920</td></tr>
+            <tr><td class="text-left">業一部</td><td><input type="number" class="fin-p" value="382348" oninput="calcDept3()"></td><td><input type="number" class="fin-l" value="0" oninput="calcDept3()"></td><td class="fin-avail">382,348</td><td class="fin-v">$6,022</td></tr>
+          </tbody>
+          <tfoot>
+            <tr class="total-row"><td class="text-left">全公司合計</td><td id="finSumP">547,529</td><td id="finSumL">-21,522</td><td id="finSumAvail">568,596</td><td id="finSumV">$8,956</td></tr>
+          </tfoot>
+        </table>
+        <div style="margin-top:10px; font-size:13px; font-weight:700;">
+          💰 財務部獎金總額 (可計淨利 × 1%)：<span id="finTotBonus" style="color:var(--primary); font-size:15px;">$8,956</span>
+        </div>
+      </div>
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">👥 財務部 人員分配名冊</h4>
+        <table id="finAllocTable">
+          <thead><tr><th class="text-left">人員姓名</th><th>分配金額</th><th>備註</th></tr></thead>
+          <tbody>
+            <tr><td class="text-left"><input type="text" value="蔡惠華" class="text-left"></td><td><input type="number" class="fin-user-alloc" value="3500" oninput="calcDept3()"></td><td class="text-center">定額</td></tr>
+            <tr><td class="text-left"><input type="text" value="徐志偉" class="text-left"></td><td><input type="number" class="fin-user-alloc" value="2500" oninput="calcDept3()"></td><td class="text-center">定額</td></tr>
+            <tr><td class="text-left"><input type="text" value="黃韻璇" class="text-left"></td><td><input type="number" class="fin-user-alloc" value="2500" oninput="calcDept3()"></td><td class="text-center">定額</td></tr>
+            <tr><td class="text-left"><input type="text" value="部門公積金" class="text-left"></td><td><input type="number" id="finReserveAlloc" value="456" readonly style="background:#f1f5f9;"></td><td class="text-center">調節餘額</td></tr>
+          </tbody>
+          <tfoot>
+            <tr class="total-row"><td class="text-left">合計分配</td><td id="finAllocSumTotal">8,956</td><td></td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 4: 後勤分攤 (司機載重/倉庫/行銷) -->
+<div id="tab4" class="tab-content">
+  <div class="card">
+    <div class="card-title">
+      <span>後勤人員獎金計算（司機載重噸數、倉庫、行銷整櫃）</span>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-primary" onclick="calcLogistics()">🔄 重新計算後勤獎金</button>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">🚚 司機載重總獎金與部門分攤階梯</h4>
+        <table>
+          <tr><th class="text-left">業一部 運輸噸數</th><td><input type="number" id="log_t1" value="56.686" step="0.001" oninput="calcLogistics()"> 噸</td></tr>
+          <tr><th class="text-left">業二部 運輸噸數</th><td><input type="number" id="log_t2" value="16.475" step="0.001" oninput="calcLogistics()"> 噸</td></tr>
+          <tr class="highlight-row"><th class="text-left">全公司總載重噸數</th><td id="log_totT">73.161 噸</td></tr>
+          <tr><th class="text-left">載重獎金總額級距 (40T:$4500, 55T:$5400, 70T:$7200, 90T:$9000, 120T:$10800)</th><td id="log_totDriverBonus" style="font-weight:700;">$7,200</td></tr>
+          <tr><th class="text-left">業一部 分攤司機獎金 (<span id="log_t1_pct">77.48%</span>)</th><td id="log_driverB1" style="font-weight:700; color:var(--primary);">$5,579</td></tr>
+          <tr><th class="text-left">業二部 分攤司機獎金 (<span id="log_t2_pct">22.52%</span>)</th><td id="log_driverB2" style="font-weight:700; color:var(--primary);">$1,621</td></tr>
+        </table>
+      </div>
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">📦 倉庫與行銷獎金核算</h4>
+        <table>
+          <tr><th class="text-left">業一部 不含整櫃業績 / 目標 ($7,600,000)</th><td><span id="log_d1Sales">5,980,496</span> (<span id="log_d1Rate">78.69%</span>)</td></tr>
+          <tr><th class="text-left">倉庫獎金 (業一：達100%$4500, 80%$3600)</th><td id="log_whB1">$0</td></tr>
+          <tr><th class="text-left">倉庫獎金 (業二：基準$800, 每5%加$100)</th><td id="log_whB2">$1,700</td></tr>
+          <tr><th class="text-left">行銷業績獎金 (達100%$2500, 80%$2000)</th><td id="log_mktB1">$2,500</td></tr>
+          <tr><th class="text-left">行銷整櫃獎金 (毛利率≧5% 且 毛利&gt;10萬)</th><td id="log_mktB2">$2,000</td></tr>
+          <tr class="total-row"><th class="text-left">行銷人員合計獎金 (王亞俐)</th><td id="log_mktTot">$4,500</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB CONFIG: 參數維護 -->
+<div id="tab_config" class="tab-content">
+  <div class="card">
+    <div class="card-title">系統參數與人員維護面板</div>
+    <div class="grid-2">
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">📋 簽核長官抬頭設定</h4>
+        <table>
+          <tr><th class="text-left">業一部主管</th><td><input type="text" id="cfg_mgr1" value="部門主管" class="text-left"></td></tr>
+          <tr><th class="text-left">業二部主管 (統籌業二/門市/外貿)</th><td><input type="text" id="cfg_mgr2" value="部門主管" class="text-left"></td></tr>
+          <tr><th class="text-left">財務部主管</th><td><input type="text" id="cfg_mgr3" value="財務主管" class="text-left"></td></tr>
+          <tr><th class="text-left">總經理</th><td><input type="text" id="cfg_gm" value="總經理" class="text-left"></td></tr>
+        </table>
+      </div>
+      <div>
+        <h4 style="font-size:13px; margin-bottom:8px; color:#475569;">🎯 目標基準與提撥比率設定</h4>
+        <table>
+          <tr><th class="text-left">業一部美術紙 (業績/毛利)</th><td><input type="number" id="cfg_d1_art_s" value="1960000" style="width:45%; display:inline;"> / <input type="number" id="cfg_d1_art_p" value="686000" style="width:45%; display:inline;"></td></tr>
+          <tr><th class="text-left">業一部一般紙 (業績/毛利)</th><td><input type="number" id="cfg_d1_gen_s" value="1400000" style="width:45%; display:inline;"> / <input type="number" id="cfg_d1_gen_p" value="200000" style="width:45%; display:inline;"></td></tr>
+          <tr><th class="text-left">業二部國內 (業績/毛利)</th><td><input type="number" id="cfg_d2_s" value="1200000" style="width:45%; display:inline;"> / <input type="number" id="cfg_d2_p" value="360000" style="width:45%; display:inline;"></td></tr>
+          <tr><th class="text-left">長安門市 (業績/毛利)</th><td><input type="number" id="cfg_store_s" value="320000" style="width:45%; display:inline;"> / <input type="number" id="cfg_store_p" value="160000" style="width:45%; display:inline;"></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let dept1Rows = [
+  { name: "吳樹維", area: "業務1-A", type: "美術紙", erpSales: 1544400, adjSales: 41337, discGen: 0, discCash: 6856, erpProfit: 597510, adjProfit: 22248, recRate: 98.62, recClients: 70, newCustCnt: 1, newCustP: 3662, boostSales: 15750, isAgent: false },
+  { name: "代理業務員(2A)", area: "業務2-A", type: "美術紙", erpSales: 1662516, adjSales: 58760, discGen: 0, discCash: 381, erpProfit: 368743, adjProfit: 18169, recRate: 96.73, recClients: 48, newCustCnt: 0, newCustP: 0, boostSales: 0, isAgent: true, agentRate: 0.8 },
+  { name: "林恩澤", area: "業務1-H", type: "美術紙", erpSales: 1041497, adjSales: -186061, discGen: 193, discCash: 803, erpProfit: 399514, adjProfit: -73493, recRate: 99.63, recClients: 51, newCustCnt: 1, newCustP: 2179, boostSales: 0, isAgent: false },
+  { name: "代理業務員(3般)", area: "業務3(一般)", type: "一般紙", erpSales: 268000, adjSales: 0, discGen: 0, discCash: 1440, erpProfit: 94928, adjProfit: 0, recRate: 91.61, recClients: 0, newCustCnt: 0, newCustP: 0, boostSales: 0, isAgent: true, agentRate: 0.6 },
+  { name: "代理業務員(3A)", area: "業務3-A(中南)", type: "美術紙", erpSales: 1095942, adjSales: 85964, discGen: 82, discCash: 496, erpProfit: 393150, adjProfit: 33076, recRate: 0, recClients: 0, newCustCnt: 0, newCustP: 0, boostSales: 0, isAgent: true, agentRate: 0.6 },
+  { name: "業務員(1F整櫃)", area: "業務1-F(整櫃)", type: "一般紙", erpSales: 2150299, adjSales: 0, discGen: 0, discCash: 0, erpProfit: 408221, adjProfit: 0, recRate: 97.20, recClients: 0, newCustCnt: 0, newCustP: 0, boostSales: 0, isAgent: true, isFCL: true }
+];
+
+function fmt(n) { return Math.round(n || 0).toLocaleString(); }
+function fmt2(n) { return (Number(n) || 0).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}); }
+
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById(tabId).classList.add('active');
+}
+
+function renderDept1Table() {
+  const tbody = document.getElementById('dept1Body');
+  tbody.innerHTML = '';
+  dept1Rows.forEach((r, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="text-left"><input type="text" value="${r.name}" class="text-left" onchange="dept1Rows[${idx}].name=this.value; calcDept1();"></td>
+      <td><input type="text" value="${r.area}" onchange="dept1Rows[${idx}].area=this.value; calcDept1();"></td>
+      <td>
+        <select onchange="dept1Rows[${idx}].type=this.value; calcDept1();">
+          <option value="美術紙" ${r.type==='美術紙'?'selected':''}>美術紙</option>
+          <option value="一般紙" ${r.type==='一般紙'?'selected':''}>一般紙</option>
+        </select>
+      </td>
+      <td><input type="number" value="${r.erpSales}" oninput="dept1Rows[${idx}].erpSales=Number(this.value); calcDept1();"></td>
+      <td style="background:#fef3c7;"><input type="number" value="${r.adjSales}" oninput="dept1Rows[${idx}].adjSales=Number(this.value); calcDept1();"></td>
+      <td id="d1_sales_${idx}">${fmt(r.erpSales + r.adjSales)}</td>
+      <td><input type="number" value="${r.discGen}" oninput="dept1Rows[${idx}].discGen=Number(this.value); calcDept1();"></td>
+      <td><input type="number" value="${r.discCash}" oninput="dept1Rows[${idx}].discCash=Number(this.value); calcDept1();"></td>
+      <td id="d1_net_${idx}" style="font-weight:700;">0</td>
+      <td id="d1_ts_${idx}">0</td>
+      <td id="d1_srate_${idx}">0%</td>
+      <td id="d1_mrate_${idx}">0%</td>
+      <td><input type="number" value="${r.erpProfit}" oninput="dept1Rows[${idx}].erpProfit=Number(this.value); calcDept1();"></td>
+      <td style="background:#fef3c7;"><input type="number" value="${r.adjProfit}" oninput="dept1Rows[${idx}].adjProfit=Number(this.value); calcDept1();"></td>
+      <td id="d1_profit_${idx}">${fmt(r.erpProfit + r.adjProfit)}</td>
+      <td id="d1_tp_${idx}">0</td>
+      <td id="d1_prate_${idx}">0%</td>
+      <td><input type="number" value="${r.recRate}" step="0.01" oninput="dept1Rows[${idx}].recRate=Number(this.value); calcDept1();"></td>
+      <td><input type="number" value="${r.recClients}" oninput="dept1Rows[${idx}].recClients=Number(this.value); calcDept1();"></td>
+      <td><input type="number" value="${r.newCustCnt}" style="width:45%; display:inline;" oninput="dept1Rows[${idx}].newCustCnt=Number(this.value); calcDept1();"> / <input type="number" value="${r.newCustP}" style="width:45%; display:inline;" oninput="dept1Rows[${idx}].newCustP=Number(this.value); calcDept1();"></td>
+      <td><input type="number" value="${r.boostSales}" oninput="dept1Rows[${idx}].boostSales=Number(this.value); calcDept1();"></td>
+      <td class="text-center"><button class="btn btn-danger" style="padding:2px 6px; font-size:11px;" onclick="deleteDept1Row(${idx})">刪除</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  calcDept1();
+}
+
+function addDept1Row() {
+  dept1Rows.push({ name: "新業務員", area: "業務區域", type: "美術紙", erpSales: 0, adjSales: 0, discGen: 0, discCash: 0, erpProfit: 0, adjProfit: 0, recRate: 0, recClients: 0, newCustCnt: 0, newCustP: 0, boostSales: 0, isAgent: false });
+  renderDept1Table(); renderHistoryTable();
+}
+
+function deleteDept1Row(idx) {
+  if (confirm('確定刪除此列業務員？')) {
+    dept1Rows.splice(idx, 1);
+    renderDept1Table(); renderHistoryTable();
+  }
+}
+
+function calcDept1() {
+  let sumAdjS = 0, sumAdjP = 0;
+  let results = [];
+  
+  const targetArtS = Number(document.getElementById('cfg_d1_art_s').value) || 1960000;
+  const targetArtP = Number(document.getElementById('cfg_d1_art_p').value) || 686000;
+  const targetGenS = Number(document.getElementById('cfg_d1_gen_s').value) || 1400000;
+  const targetGenP = Number(document.getElementById('cfg_d1_gen_p').value) || 200000;
+
+  dept1Rows.forEach((r, idx) => {
+    sumAdjS += r.adjSales;
+    sumAdjP += r.adjProfit;
+    
+    const sales = r.erpSales + r.adjSales;
+    const profit = r.erpProfit + r.adjProfit;
+    const netSales = sales - r.discGen - r.discCash;
+    
+    const tSales = r.type === '美術紙' ? targetArtS : targetGenS;
+    const tProfit = r.type === '美術紙' ? targetArtP : targetGenP;
+    
+    const sRate = netSales / tSales;
+    const pRate = profit / tProfit;
+    const marginRate = sales > 0 ? (profit / sales) * 100 : 0;
+
+    const elSales = document.getElementById(`d1_sales_${idx}`);
+    if (elSales) elSales.innerText = fmt(sales);
+    const elNet = document.getElementById(`d1_net_${idx}`);
+    if (elNet) elNet.innerText = fmt(netSales);
+    const elTs = document.getElementById(`d1_ts_${idx}`);
+    if (elTs) elTs.innerText = fmt(tSales);
+    const elSr = document.getElementById(`d1_srate_${idx}`);
+    if (elSr) elSr.innerText = (sRate * 100).toFixed(1) + '%';
+    const elMr = document.getElementById(`d1_mrate_${idx}`);
+    if (elMr) elMr.innerText = marginRate.toFixed(1) + '%';
+    const elProfit = document.getElementById(`d1_profit_${idx}`);
+    if (elProfit) elProfit.innerText = fmt(profit);
+    const elTp = document.getElementById(`d1_tp_${idx}`);
+    if (elTp) elTp.innerText = fmt(tProfit);
+    const elPr = document.getElementById(`d1_prate_${idx}`);
+    if (elPr) elPr.innerText = (pRate * 100).toFixed(1) + '%';
+
+    let bTarget = 0, bProfit = 0, bIncentive = 0, bSpProfit = 0, bNew = 0, bBoost = 0, bRec = 0;
+
+    if (r.agentRate) {
+      if (sRate >= r.agentRate && pRate >= r.agentRate) {
+        if (r.agentRate === 0.8) bTarget = 4500;
+        else if (r.agentRate === 0.6) bTarget = 2500;
+      }
+    } else {
+      if (r.type === '美術紙') {
+        if (sRate >= 1.0 && pRate >= 1.0) bTarget = 10000;
+        else if (sRate >= 0.9 && pRate >= 0.9) bTarget = 7000;
+        else if (sRate >= 0.8 && pRate >= 0.8) bTarget = 4500;
+        else if (sRate >= 0.7 && pRate >= 0.7) bTarget = 3000;
+        else if (sRate >= 0.6 && pRate >= 0.6) bTarget = 2500;
+        else if (sRate >= 0.5 && pRate >= 0.5) bTarget = 2000;
+      } else {
+        if (sRate >= 1.0 && pRate >= 1.0) bTarget = 5000;
+        else if (sRate >= 0.9 && pRate >= 0.9) bTarget = 3500;
+        else if (sRate >= 0.8 && pRate >= 0.8) bTarget = 2500;
+        else if (sRate >= 0.7 && pRate >= 0.7) bTarget = 1500;
+        else if (sRate >= 0.6 && pRate >= 0.6) bTarget = 1000;
+      }
+    }
+
+    let pWeight = 0;
+    if (r.agentRate) {
+      pWeight = r.agentRate;
+    } else if (sRate >= 1.0 && pRate >= 1.0) pWeight = 1.0;
+    else if (sRate >= 0.9 && pRate >= 0.9) pWeight = 0.9;
+    else if (sRate >= 0.8 && pRate >= 0.8) pWeight = 0.8;
+    else if (sRate >= 0.7 && pRate >= 0.7) pWeight = 0.7;
+    else if (sRate >= 0.6 && pRate >= 0.7) pWeight = 0.6;
+    
+    if (r.isFCL) pWeight = 1.0;
+    bProfit = profit * 0.40 * 0.02 * pWeight;
+
+    if (sRate >= 1.05 && pRate >= 1.05) {
+      let step = Math.floor((Math.min(sRate, pRate) - 1.0) / 0.05);
+      let baseInc = r.type === '一般紙' ? 325 : 500;
+      bIncentive = step * baseInc;
+    }
+
+    if (sRate >= 0.70 && pRate >= 1.05) {
+      let stepP = Math.floor((pRate - 1.0) / 0.05);
+      let baseSp = r.type === '一般紙' ? 390 : 600;
+      bSpProfit = stepP * baseSp;
+    }
+
+    bNew = (r.newCustCnt * 200) + (r.newCustP * 0.05);
+    bBoost = (r.boostSales * 0.03);
+
+    if (r.recRate >= 80 && !r.area.includes('業務3')) {
+      if (sRate >= 0.8) bRec = 2000;
+      else if (sRate >= 1.0) bRec = 2500;
+    }
+
+    let tot = bTarget + bProfit + bIncentive + bSpProfit + bNew + bBoost + bRec;
+    let sBonus = tot * 0.85;
+    let aBonus = tot * 0.15;
+    let mBonus = r.isAgent ? 0 : sBonus * 0.10;
+
+    results.push({ ...r, bTarget, bProfit, bIncentive, bSpProfit, bNew, bBoost, bRec, tot, sBonus, aBonus, mBonus });
+  });
+
+  document.getElementById('sumAdjSales').innerText = fmt(sumAdjS);
+  document.getElementById('sumAdjProfit').innerText = fmt(sumAdjP);
+  const alertBox = document.getElementById('dept1Alert');
+  if (Math.abs(sumAdjS) < 1 && Math.abs(sumAdjP) < 1) {
+    alertBox.className = 'alert-box alert-success';
+    alertBox.innerHTML = `<span>✅ <b>業績加減平衡檢查：</b>加減業績總額: ${fmt(sumAdjS)} 元 | 加減毛利總額: ${fmt(sumAdjP)} 元（目前完全平衡）</span>`;
+  } else {
+    alertBox.className = 'alert-box alert-danger';
+    alertBox.innerHTML = `<span>⚠️ <b>業績加減未平衡！</b> 加減業績總額: <b>${fmt(sumAdjS)}</b> 元 | 加減毛利總額: <b>${fmt(sumAdjP)}</b> 元（請確認調配平整）</span>`;
+  }
+
+  renderDept1Result(results);
+}
+
+function renderDept1Result(res) {
+  const tbody = document.getElementById('dept1ResultBody');
+  tbody.innerHTML = '';
+  let sumT=0, sumP=0, sumInc=0, sumSp=0, sumN=0, sumBst=0, sumRec=0, sumTot=0, sumS=0, sumA=0, sumM=0;
+  let salesAllocMap = {};
+
+  res.forEach(r => {
+    sumT += r.bTarget; sumP += r.bProfit; sumInc += r.bIncentive; sumSp += r.bSpProfit;
+    sumN += r.bNew; sumBst += r.bBoost; sumRec += r.bRec; sumTot += r.tot;
+    sumS += r.sBonus; sumA += r.aBonus; sumM += r.mBonus;
+
+    salesAllocMap[r.name] = (salesAllocMap[r.name] || 0) + r.sBonus;
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="text-left">${r.name}</td>
+      <td>${r.area}</td>
+      <td>${fmt(r.bTarget)}</td>
+      <td>${fmt(r.bProfit)}</td>
+      <td>${fmt(r.bIncentive)}</td>
+      <td>${fmt(r.bSpProfit)}</td>
+      <td>${fmt(r.bNew)}</td>
+      <td>${fmt(r.bBoost)}</td>
+      <td>${fmt(r.bRec)}</td>
+      <td style="font-weight:700;">${fmt(r.tot)}</td>
+      <td style="color:var(--primary); font-weight:700;">${fmt2(r.sBonus)}</td>
+      <td>${fmt2(r.aBonus)}</td>
+      <td>${fmt2(r.mBonus)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('dept1ResultFoot').innerHTML = `
+    <tr class="total-row">
+      <td class="text-left" colspan="2">合計</td>
+      <td>${fmt(sumT)}</td><td>${fmt(sumP)}</td><td>${fmt(sumInc)}</td><td>${fmt(sumSp)}</td>
+      <td>${fmt(sumN)}</td><td>${fmt(sumBst)}</td><td>${fmt(sumRec)}</td><td>${fmt(sumTot)}</td>
+      <td style="color:var(--primary);">${fmt2(sumS)}</td><td>${fmt2(sumA)}</td><td>${fmt2(sumM)}</td>
+    </tr>
+  `;
+
+  const allocTbody = document.querySelector('#dept1SalesAllocTable tbody');
+  allocTbody.innerHTML = '';
+  for (let [k, v] of Object.entries(salesAllocMap)) {
+    allocTbody.innerHTML += `<tr><td class="text-left">${k}</td><td style="font-weight:700;">$${fmt2(v)}</td></tr>`;
+  }
+}
+
+function calcDept2_1() {
+  const sales = Number(document.getElementById('d21_sales').value) || 0;
+  const disc = Number(document.getElementById('d21_discount').value) || 0;
+  const netSales = sales - disc;
+  document.getElementById('d21_netSales').innerText = fmt(netSales);
+  
+  const targetS = Number(document.getElementById('d21_targetSales').value) || 1200000;
+  const sRate = netSales / targetS;
+  document.getElementById('d21_salesRate').innerText = (sRate * 100).toFixed(2) + '%';
+  
+  const profit = Number(document.getElementById('d21_profit').value) || 0;
+  const targetP = Number(document.getElementById('d21_targetProfit').value) || 360000;
+  const pRate = profit / targetP;
+  document.getElementById('d21_profitRate').innerText = (pRate * 100).toFixed(2) + '%';
+
+  let bTarget = (sRate >= 1.0 && pRate >= 1.0) ? 7000 : ((sRate >= 0.9 && pRate >= 0.9) ? 4900 : ((sRate >= 0.8 && pRate >= 0.8) ? 3150 : 0));
+  let bProfit = profit * 0.40 * 0.02 * (sRate >= 1.0 ? 1.0 : (sRate >= 0.9 ? 0.9 : 0.8));
+  let bIncentive = (sRate >= 1.05 && pRate >= 1.05) ? Math.floor((Math.min(sRate, pRate) - 1.0) / 0.05) * 500 : 0;
+  let bSpProfit = (sRate >= 0.70 && pRate >= 1.05) ? Math.floor((pRate - 1.0) / 0.05) * 600 : 0;
+  
+  const newCnt = Number(document.getElementById('d21_newCustCnt').value) || 0;
+  const newP = Number(document.getElementById('d21_newCustProfit').value) || 0;
+  let bNewCust = newCnt * 200;
+  let bNewCustP = newP * 0.05;
+  
+  const recRate = Number(document.getElementById('d21_recRate').value) || 0;
+  let bRec = (recRate >= 100) ? 2500 : (recRate >= 80 ? 2000 : 0);
+  
+  const recClients = Number(document.getElementById('d21_recClients').value) || 0;
+  let bClients = (recClients >= 70) ? 2000 : ((recClients >= 60) ? 1000 : (recClients < 50 ? -1000 : 0));
+
+  document.getElementById('d21_bTarget').innerText = fmt(bTarget);
+  document.getElementById('d21_bProfit').innerText = fmt(bProfit);
+  document.getElementById('d21_bIncentive').innerText = fmt(bIncentive);
+  document.getElementById('d21_bSpProfit').innerText = fmt(bSpProfit);
+  document.getElementById('d21_bNewCust').innerText = fmt(bNewCust);
+  document.getElementById('d21_bNewCustP').innerText = fmt(bNewCustP);
+  document.getElementById('d21_bRec').innerText = fmt(bRec);
+  document.getElementById('d21_bClients').innerText = fmt(bClients);
+
+  const totSalesBonus = bTarget + bProfit + bIncentive + bSpProfit + bNewCust + bNewCustP + bRec + bClients;
+  document.getElementById('d21_totalSalesBonus').innerText = fmt(totSalesBonus);
+
+  const curSurplus = Number(document.getElementById('d21_curSurplus').value) || 0;
+  const preLoss = Number(document.getElementById('d21_preLoss').value) || 0;
+  const availSurplus = Math.max(0, curSurplus + preLoss);
+  document.getElementById('d21_availSurplus').innerText = fmt(availSurplus);
+  const mgrBonus = availSurplus * 0.02;
+  document.getElementById('d21_mgrBonus').innerText = fmt(mgrBonus);
+
+  const baseSales = bTarget + bProfit + bIncentive + bSpProfit + bRec + bClients;
+  const totNewBonus = bNewCust + bNewCustP;
+  const p1_sales = baseSales * 0.90;
+  const p1_new = totNewBonus * 0.50;
+  const p2_sales = baseSales * 0.10;
+  const p2_new = totNewBonus * 0.50;
+
+  document.getElementById('d21_p1_sales').innerText = fmt(p1_sales);
+  document.getElementById('d21_p1_new').innerText = fmt(p1_new);
+  document.getElementById('d21_p1_tot').innerText = fmt(p1_sales + p1_new);
+
+  document.getElementById('d21_p2_sales').innerText = fmt(p2_sales);
+  document.getElementById('d21_p2_new').innerText = fmt(p2_new);
+  document.getElementById('d21_p2_tot').innerText = fmt(p2_sales + p2_new);
+
+  document.getElementById('d21_p3_sales').innerText = fmt(mgrBonus);
+  document.getElementById('d21_p3_tot').innerText = fmt(mgrBonus);
+
+  const whBonus = 1700;
+  const driverBonus = 1621.36;
+  document.getElementById('d21_allTotal').innerText = fmt(p1_sales + p1_new + p2_sales + p2_new + mgrBonus + whBonus + driverBonus);
+}
+
+function calcDept2_2() {
+  const cash = Number(document.getElementById('d22_cashSales').value) || 0;
+  const ar = Number(document.getElementById('d22_arSales').value) || 0;
+  const tuition = Number(document.getElementById('d22_tuition').value) || 0;
+  const other = Number(document.getElementById('d22_otherInc').value) || 0;
+  const disc = Number(document.getElementById('d22_discount').value) || 0;
+  
+  const totSales = cash + ar + tuition + other - disc;
+  document.getElementById('d22_totSales').innerText = fmt(totSales);
+  
+  const targetS = Number(document.getElementById('d22_targetSales').value) || 320000;
+  const sRate = totSales / targetS;
+  document.getElementById('d22_salesRate').innerText = (sRate * 100).toFixed(2) + '%';
+  
+  const profit = Number(document.getElementById('d22_profit').value) || 0;
+  const targetP = Number(document.getElementById('d22_targetProfit').value) || 160000;
+  const pRate = profit / targetP;
+  document.getElementById('d22_profitRate').innerText = (pRate * 100).toFixed(2) + '%';
+
+  let minRate = Math.min(sRate, pRate);
+  let bTarget = (minRate >= 1.0) ? 2000 : (minRate >= 0.8 ? 1600 : 0);
+  let bIncentive = (minRate >= 1.05) ? Math.floor((minRate - 1.0) / 0.05) * 400 : 0;
+  
+  let bSp = 0;
+  if (sRate >= 0.8) {
+    if (pRate >= 2.0) bSp = 3000;
+    else if (pRate >= 1.5) bSp = 2000;
+    else if (pRate >= 1.2) bSp = 1000;
+  }
+
+  document.getElementById('d22_bTarget').innerText = fmt(bTarget);
+  document.getElementById('d22_bIncentive').innerText = fmt(bIncentive);
+  document.getElementById('d22_bSpProfit').innerText = fmt(bSp);
+  
+  const salesBonus = bTarget + bIncentive + bSp;
+  document.getElementById('d22_salesBonus').innerText = fmt(salesBonus);
+
+  const curSurplus = Number(document.getElementById('d22_curSurplus').value) || 0;
+  const preLoss = Number(document.getElementById('d22_preLoss').value) || 0;
+  const availSurplus = Math.max(0, curSurplus + preLoss);
+  document.getElementById('d22_availSurplus').innerText = fmt(availSurplus);
+  const mgrBonus = availSurplus * 0.02;
+  document.getElementById('d22_mgrBonus').innerText = fmt2(mgrBonus);
+
+  document.getElementById('d22_totBonus').innerText = fmt2(salesBonus + mgrBonus);
+}
+
+function calcDept2_3() {
+  const trade = Number(document.getElementById('d23_trade').value) || 0;
+  const rel = Number(document.getElementById('d23_rel').value) || 0;
+  const plant = Number(document.getElementById('d23_plant').value) || 0;
+  const curSum = trade + rel + plant;
+  document.getElementById('d23_sumCur').innerText = fmt(curSum);
+
+  const preLoss = Number(document.getElementById('d23_preLoss').value) || 0;
+  const availNet = Math.max(0, curSum + preLoss);
+  document.getElementById('d23_availNet').innerText = fmt(availNet);
+
+  let rate = 0.04;
+  let rateStr = '4.0%';
+  if (availNet > 800000) { rate = 0.055; rateStr = '5.5%'; }
+  else if (availNet > 500000) { rate = 0.05; rateStr = '5.0%'; }
+  else if (availNet > 300000) { rate = 0.045; rateStr = '4.5%'; }
+
+  document.getElementById('d23_rateStr').innerText = rateStr;
+  const totBonus = availNet * rate;
+  document.getElementById('d23_totBonus').innerText = fmt(totBonus);
+
+  let allocSum = 0;
+  document.querySelectorAll('.d23-alloc').forEach(el => allocSum += Number(el.value) || 0);
+  document.getElementById('d23_allocSum').innerText = fmt(allocSum);
+  const diff = totBonus - allocSum;
+  document.getElementById('d23_reserve').innerText = `公積金餘額 $${fmt(diff)}`;
+}
+
+function calcDept3() {
+  let sumP = 0, sumL = 0, sumAvail = 0;
+  const rows = document.querySelectorAll('#finDeptTable tbody tr');
+  
+  rows.forEach(tr => {
+    const p = Number(tr.querySelector('.fin-p').value) || 0;
+    const l = Number(tr.querySelector('.fin-l').value) || 0;
+    sumP += p; sumL += l;
+    let avail = p + l;
+    if (p < 0 || avail < 0) avail = 0;
+    sumAvail += avail;
+    tr.querySelector('.fin-avail').innerText = avail > 0 ? fmt(avail) : '0 (待抵虧損)';
+  });
+
+  document.getElementById('finSumP').innerText = fmt(sumP);
+  document.getElementById('finSumL').innerText = fmt(sumL);
+  document.getElementById('finSumAvail').innerText = fmt(sumAvail);
+
+  const totFinBonus = sumAvail * 0.01;
+  document.getElementById('finTotBonus').innerText = `$${fmt(totFinBonus)}`;
+
+  let sumV = 0;
+  rows.forEach(tr => {
+    const p = Number(tr.querySelector('.fin-p').value) || 0;
+    const l = Number(tr.querySelector('.fin-l').value) || 0;
+    let avail = Math.max(0, p + l);
+    let v = sumAvail > 0 ? Math.round(totFinBonus * (avail / sumAvail)) : 0;
+    sumV += v;
+    tr.querySelector('.fin-v').innerText = `$${fmt(v)}`;
+  });
+  document.getElementById('finSumV').innerText = `$${fmt(sumV)}`;
+
+  let userAllocSum = 0;
+  document.querySelectorAll('.fin-user-alloc').forEach(el => userAllocSum += Number(el.value) || 0);
+  const reserve = Math.max(0, totFinBonus - userAllocSum);
+  document.getElementById('finReserveAlloc').value = Math.round(reserve);
+  document.getElementById('finAllocSumTotal').innerText = fmt(totFinBonus);
+}
+
+function calcLogistics() {
+  const t1 = Number(document.getElementById('log_t1').value) || 0;
+  const t2 = Number(document.getElementById('log_t2').value) || 0;
+  const totT = t1 + t2;
+  document.getElementById('log_totT').innerText = totT.toFixed(3) + ' 噸';
+
+  let driverB = 4500;
+  if (totT >= 120) driverB = 10800;
+  else if (totT >= 90) driverB = 9000;
+  else if (totT >= 70) driverB = 7200;
+  else if (totT >= 55) driverB = 5400;
+  
+  document.getElementById('log_totDriverBonus').innerText = `$${fmt(driverB)}`;
+  
+  const pct1 = totT > 0 ? (t1 / totT) : 0;
+  const pct2 = totT > 0 ? (t2 / totT) : 0;
+  document.getElementById('log_t1_pct').innerText = (pct1 * 100).toFixed(2) + '%';
+  document.getElementById('log_t2_pct').innerText = (pct2 * 100).toFixed(2) + '%';
+
+  const b1 = Math.round(driverB * pct1);
+  const b2 = driverB - b1;
+  document.getElementById('log_driverB1').innerText = `$${fmt(b1)}`;
+  document.getElementById('log_driverB2').innerText = `$${fmt(b2)}`;
+  document.getElementById('dept1DriverVal').innerText = fmt(b1);
+}
+
+function exportDept1Excel() {
+  const period = document.getElementById('calcPeriod').value;
+  const creator = document.getElementById('creatorName').value;
+  const mgrName = document.getElementById('cfg_mgr1').value;
+
+  const wb = XLSX.utils.book_new();
+  const wsData = [
+    ["業務一部 業績獎金結算與簽核表"],
+    ["結算區間:", period, "製表人:", creator, "製表日期:", new Date().toLocaleDateString()],
+    [],
+    ["業務員", "產品區域", "性質", "業績淨額", "業績目標", "業績達成率", "毛利額", "毛利目標", "毛利達成率"]
+  ];
+
+  dept1Rows.forEach(r => {
+    const net = r.erpSales + r.adjSales - r.discGen - r.discCash;
+    const profit = r.erpProfit + r.adjProfit;
+    const tS = r.type==='美術紙'?1960000:1400000;
+    const tP = r.type==='美術紙'?686000:200000;
+    wsData.push([r.name, r.area, r.type, net, tS, (net/tS*100).toFixed(1)+'%', profit, tP, (profit/tP*100).toFixed(1)+'%']);
+  });
+
+  wsData.push([]);
+  wsData.push(["【簽核簽章欄位】"]);
+  wsData.push(["製表人:", creator, "部門主管:", mgrName, "總經理:", ""]);
+
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  XLSX.utils.book_append_sheet(wb, ws, "業務一部_簽核表");
+  XLSX.writeFile(wb, "業務一部獎金簽核表_" + period + ".xlsx");
+}
+
+function exportDept2_1Excel() {
+  const period = document.getElementById('calcPeriod').value;
+  const creator = document.getElementById('creatorName').value;
+  const mgrName = document.getElementById('cfg_mgr2').value;
+
+  const wb = XLSX.utils.book_new();
+  const wsData = [
+    ["業務二部(業二國內) 業績獎金結算與簽核表"],
+    ["結算區間:", period, "製表人:", creator, "製表日期:", new Date().toLocaleDateString()],
+    [],
+    ["項目", "計算數值", "備註"],
+    ["業務員", document.getElementById('d21_name').value],
+    ["業績淨額", document.getElementById('d21_netSales').innerText],
+    ["業績達成率", document.getElementById('d21_salesRate').innerText],
+    ["毛利額", document.getElementById('d21_profit').value],
+    ["毛利達成率", document.getElementById('d21_profitRate').innerText],
+    ["業務員業績獎金小計", document.getElementById('d21_totalSalesBonus').innerText],
+    ["本期可計盈餘", document.getElementById('d21_availSurplus').innerText],
+    ["主管盈餘獎金(2%)", document.getElementById('d21_mgrBonus').innerText, mgrName],
+    ["總計發放金額", document.getElementById('d21_allTotal').innerText],
+    [],
+    ["【簽核簽章欄位】"],
+    ["製表人:", creator, "部門主管:", mgrName, "總經理:", ""]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  XLSX.utils.book_append_sheet(wb, ws, "業二國內_簽核表");
+  XLSX.writeFile(wb, "業務二部(國內)獎金簽核表_" + period + ".xlsx");
+}
+
+function exportDept2_2Excel() {
+  const period = document.getElementById('calcPeriod').value;
+  const creator = document.getElementById('creatorName').value;
+  const mgrName = document.getElementById('cfg_mgr2').value;
+
+  const wb = XLSX.utils.book_new();
+  const wsData = [
+    ["業務二部(長安門市) 業績獎金結算與簽核表"],
+    ["結算區間:", period, "製表人:", creator, "製表日期:", new Date().toLocaleDateString()],
+    [],
+    ["項目", "計算數值"],
+    ["門市業績總額", document.getElementById('d22_totSales').innerText],
+    ["業績達成率", document.getElementById('d22_salesRate').innerText],
+    ["門市毛利額", document.getElementById('d22_profit').value],
+    ["毛利達成率", document.getElementById('d22_profitRate').innerText],
+    ["門市業績獎金", document.getElementById('d22_salesBonus').innerText],
+    ["主管盈餘獎金(2%)", document.getElementById('d22_mgrBonus').innerText],
+    ["獎金總額", document.getElementById('d22_totBonus').innerText],
+    [],
+    ["【簽核簽章欄位】"],
+    ["製表人:", creator, "部門主管:", mgrName, "總經理:", ""]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  XLSX.utils.book_append_sheet(wb, ws, "長安門市_簽核表");
+  XLSX.writeFile(wb, "長安門市獎金簽核表_" + period + ".xlsx");
+}
+
+function exportDept2_3Excel() {
+  const period = document.getElementById('calcPeriod').value;
+  const creator = document.getElementById('creatorName').value;
+  const mgrName = document.getElementById('cfg_mgr2').value;
+
+  const wb = XLSX.utils.book_new();
+  const wsData = [
+    ["業務二部(外貿.外關) 損益獎金結算與簽核表"],
+    ["結算區間:", period, "製表人:", creator, "製表日期:", new Date().toLocaleDateString()],
+    [],
+    ["項目", "計算數值"],
+    ["三部門合計損益", document.getElementById('d23_sumCur').innerText],
+    ["前期虧損扣抵", document.getElementById('d23_preLoss').value],
+    ["可計獎金淨利", document.getElementById('d23_availNet').innerText],
+    ["提撥率", document.getElementById('d23_rateStr').innerText],
+    ["實發獎金總額", document.getElementById('d23_totBonus').innerText],
+    [],
+    ["【簽核簽章欄位】"],
+    ["製表人:", creator, "部門主管:", mgrName, "總經理:", ""]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  XLSX.utils.book_append_sheet(wb, ws, "外貿外關_簽核表");
+  XLSX.writeFile(wb, "外貿部獎金簽核表_" + period + ".xlsx");
+}
+
+function exportDept3Excel() {
+  const period = document.getElementById('calcPeriod').value;
+  const creator = document.getElementById('creatorName').value;
+  const mgrName = document.getElementById('cfg_mgr3').value;
+
+  const wb = XLSX.utils.book_new();
+  const wsData = [
+    ["財務部 業績獎金結算與簽核表"],
+    ["結算區間:", period, "製表人:", creator, "製表日期:", new Date().toLocaleDateString()],
+    [],
+    ["全公司可計損益總額", document.getElementById('finSumAvail').innerText],
+    ["財務獎金總額(1%)", document.getElementById('finTotBonus').innerText],
+    [],
+    ["【簽核簽章欄位】"],
+    ["製表人:", creator, "部門主管:", mgrName, "總經理:", ""]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(wb, ws, "財務部_簽核表");
+  XLSX.writeFile(wb, "財務部獎金簽核表_" + period + ".xlsx");
+}
+
+function exportAllSignExcel() {
+  exportDept1Excel();
+  setTimeout(exportDept2_1Excel, 300);
+  setTimeout(exportDept2_2Excel, 600);
+  setTimeout(exportDept2_3Excel, 900);
+  setTimeout(exportDept3Excel, 1200);
+}
+
+function backupData() {
+  const data = {
+    period: document.getElementById('calcPeriod').value,
+    creator: document.getElementById('creatorName').value,
+    dept1Rows: dept1Rows
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = "獎金系統備份_" + document.getElementById('calcPeriod').value + ".json";
+  a.click();
+}
+
+function restoreData(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (data.dept1Rows) dept1Rows = data.dept1Rows;
+      if (data.period) document.getElementById('calcPeriod').value = data.period;
+      if (data.creator) document.getElementById('creatorName').value = data.creator;
+      renderDept1Table(); renderHistoryTable();
+      alert('備份資料還原成功！');
+    } catch(err) {
+      alert('還原失敗：檔案格式不正確');
+    }
+  };
+  reader.readAsText(file);
+}
+
+window.onload = function() {
+  renderDept1Table(); renderHistoryTable();
+  calcDept2_1();
+  calcDept2_2();
+  calcDept2_3();
+  calcDept3();
+  calcLogistics();
+};
+</script>
+</body>
+</html>
